@@ -1,0 +1,37 @@
+name: Renovate Config Validator
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    # Only run on renovate changes
+    paths:
+      - "renovate.json"
+      - "renovate.json5"
+      - ".github/renovate.json"
+      - ".github/renovate.json5"
+
+permissions: {}
+
+concurrency:
+  group: renovate-config-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  Validate-Renovate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: "26"
+
+      - name: Run Renovate Validator
+        run: npx --yes --package renovate -- renovate-config-validator

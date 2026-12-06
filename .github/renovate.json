@@ -1,0 +1,70 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    ":disableDependencyDashboard"
+  ],
+  "minimumReleaseAge": "14 days",
+  "platformAutomerge": false,
+  "pinDigests": true,
+  "packageRules": [
+    {
+      "description": "Automerge non-major GitHub Actions updates",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchUpdateTypes": [
+        "digest",
+        "pinDigest",
+        "patch",
+        "minor"
+      ],
+      "automerge": true
+    },
+    {
+      "description": "Automerge major updates for ubiquitous actions",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "matchPackageNames": [
+        "actions/checkout",
+        "actions/setup-go",
+        "actions/setup-node",
+        "golangci/golangci-lint-action",
+        "golangci/golangci-lint"
+      ],
+      "automerge": true
+    },
+    {
+      "description": "Automerge non-major Go module updates in a single PR",
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchUpdateTypes": [
+        "digest",
+        "pin",
+        "patch",
+        "minor"
+      ],
+      "groupName": "go dependencies",
+      "automerge": true
+    },
+    {
+      "description": "Major Go module updates require a human",
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "automerge": false
+    }
+  ],
+  "lockFileMaintenance": {
+    "description": "Disabled on purpose: dependency updates already refresh go.sum, and this task always opens its own PR.",
+    "enabled": false
+  }
+}

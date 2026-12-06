@@ -1,0 +1,126 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Tag to release, for example v0.1.0.'
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.event.inputs.version || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  MODULE_PATH: github.com/ryansavara/go-vatsim-data-parser
+
+jobs:
+  verify:
+    name: Verify tag and commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Resolve tag
+        id: tag
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          tag="${INPUT_VERSION:-$REF_NAME}"
+          if [[ ! "${tag}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Invalid release reference '${tag}'. Expected a v#.#.# tag."
+            exit 1
+          fi
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ steps.tag.outputs.tag }}
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+
+      - name: Verify module path
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          if ! grep -qx "module ${MODULE_PATH}" go.mod; then
+            echo "::error::go.mod does not declare module ${MODULE_PATH}, refusing to release."
+            exit 1
+          fi
+          echo "Releasing ${MODULE_PATH}@${TAG}"
+
+      - name: Build
+        run: go build ./...
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test -race -shuffle=on -count=1 ./...
+
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+
+  release:
+    name: Publish
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.verify.outputs.tag }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+
+      - name: Generate changelog
+        shell: bash
+        env:
+          TAG: ${{ needs.verify.outputs.tag }}
+        run: |
+          previous="$(git describe --tags --abbrev=0 --match 'v*' "${TAG}^" 2>/dev/null || true)"
+          if [ -n "${previous}" ]; then
+            printf '## Changes since %s\n\n' "${previous}" > body.md
+            git log --oneline "${previous}..${TAG}" >> body.md
+          else
+            printf '## Initial release %s\n' "${TAG}" > body.md
+          fi
+
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3
+        with:
+          tag_name: ${{ needs.verify.outputs.tag }}
+          body_path: body.md
+
+      - name: Warm the module proxy
+        env:
+          TAG: ${{ needs.verify.outputs.tag }}
+        run: GOFLAGS=-mod=mod GOPROXY=https://proxy.golang.org,direct go list -m "${MODULE_PATH}@${TAG}"
+
+      - name: Request pkg.go.dev reindex
+        env:
+          TAG: ${{ needs.verify.outputs.tag }}
+        run: |
+          curl --fail --silent --show-error --retry 3 --retry-delay 2 --request POST \
+            "https://pkg.go.dev/fetch/${MODULE_PATH}@${TAG}"
