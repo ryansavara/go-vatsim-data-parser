@@ -9,6 +9,17 @@
   "pinDigests": true,
   "packageRules": [
     {
+      "description": "pinDigests only applies to `uses:` refs; `with: version:` inputs (uses-with) and runner labels have no digest form",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchDepTypes": [
+        "uses-with",
+        "github-runner"
+      ],
+      "pinDigests": false
+    },
+    {
       "description": "Automerge non-major GitHub Actions updates",
       "matchManagers": [
         "github-actions"
